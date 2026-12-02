@@ -15,6 +15,10 @@ src/
   game.rs      the game (replace me)
   native.rs    Rust -> iOS calls (haptics, keep screen awake), with desktop fallbacks
   dev.rs       desktop-only helpers (headless screenshots)
+scripts/
+  configure.sh   set the app's name and bundle ID
+  codemagic.py   start and watch Codemagic builds (needs CODEMAGIC_TOKEN)
+  stub-cc.sh     stand-in C compiler for cross-checking iOS Rust code on Linux
 ios/
   main.swift          app entry: calls game_main() in Rust
   Bridge.swift        native iOS functions Rust can call
@@ -34,6 +38,12 @@ GAME_SCREENSHOT=shot.png cargo run --release # save a screenshot after 2 s and q
 ```
 
 ## Start a new app from this template
+
+The easy way: click **Use this template** on GitHub, create the repo, and give Claude
+the link. `CLAUDE.md` has the full runbook, so Claude can do every step below for you;
+you just accept the TestFlight invite at the end.
+
+By hand:
 
 1. On GitHub, click **Use this template** and create the new repo.
 2. Set its identity: `scripts/configure.sh "My Game" com.tyron199.mygame`, then commit.
