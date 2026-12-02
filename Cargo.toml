@@ -1,0 +1,41 @@
+[package]
+# The crate is always called `game`, whatever the app is called, so the iOS
+# project can always link `libgame.a`. The app's name lives in app.env.
+name = "game"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+# rlib for the desktop binary, staticlib for linking into the iOS app with Xcode.
+crate-type = ["rlib", "staticlib"]
+
+[[bin]]
+name = "game"
+path = "src/main.rs"
+
+[dependencies]
+# If you change these features, re-check the frameworks in project.yml's
+# OTHER_LDFLAGS (see CLAUDE.md, "Adding Bevy features").
+bevy = { version = "0.20.1", default-features = false, features = [
+    "default_app",
+    "2d_bevy_render",
+    "ui_api",
+    "ui_bevy_render",
+    "std",
+    "multi_threaded",
+    "bevy_winit",
+    "default_font",
+    "x11",
+    "png",
+] }
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+lto = "thin"
+codegen-units = 4

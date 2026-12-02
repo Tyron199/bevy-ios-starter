@@ -1,0 +1,120 @@
+# Two workflows, both started manually (or through the Codemagic API):
+#
+#   ios-compile-check  Builds and links the whole iOS app without signing. Needs no
+#                      Apple setup, so it works the moment the repo is added to Codemagic.
+#   ios-testflight     Signed build, uploaded to TestFlight.
+#
+# The bundle ID below is set by scripts/configure.sh. The App Store Connect key
+# name must match the Developer Portal integration in Codemagic (shared by all apps).
+
+workflows:
+  ios-compile-check:
+    name: iOS compile check (unsigned)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      # Pinned to Xcode 26: winit (Bevy's windowing layer) doesn't adopt Apple's
+      # UIScene lifecycle yet, and apps built with the iOS 27 SDK (Xcode 27) that
+      # don't adopt it fail to launch. Builds made with Xcode 26 keep working.
+      xcode: 26.6
+      vars:
+        HOMEBREW_NO_AUTO_UPDATE: 1
+    cache:
+      cache_paths:
+        - $HOME/.cargo/registry
+        - $HOME/.cargo/git
+        - $CM_BUILD_DIR/target
+    scripts:
+      - name: Install Rust
+        script: |
+          if [ ! -x "$HOME/.cargo/bin/rustup" ]; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          fi
+          source "$HOME/.cargo/env"
+          rustup target add aarch64-apple-ios
+          rustc --version
+          xcodebuild -version
+
+      - name: Build the Rust game as an iOS static library
+        script: |
+          source "$HOME/.cargo/env"
+          export IPHONEOS_DEPLOYMENT_TARGET=17.0
+          cargo build --release --target aarch64-apple-ios --lib
+          ls -lh target/aarch64-apple-ios/release/libgame.a
+
+      - name: Generate the Xcode project
+        script: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: Compile and link without signing
+        script: |
+          set -o pipefail
+          xcodebuild build \
+            -project App.xcodeproj -scheme App -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build/dd \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            2>&1 | tee /tmp/xcodebuild.log | grep -E "error|warning: |BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" /tmp/xcodebuild.log
+
+    artifacts:
+      - /tmp/xcodebuild.log
+
+  ios-testflight:
+    name: iOS -> TestFlight
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    integrations:
+      app_store_connect: HandCatch ASC Key
+    environment:
+      xcode: 26.6 # see the note on ios-compile-check
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.tyron199.starter
+      vars:
+        HOMEBREW_NO_AUTO_UPDATE: 1
+    cache:
+      cache_paths:
+        - $HOME/.cargo/registry
+        - $HOME/.cargo/git
+        - $CM_BUILD_DIR/target
+    scripts:
+      - name: Install Rust
+        script: |
+          if [ ! -x "$HOME/.cargo/bin/rustup" ]; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+          fi
+          source "$HOME/.cargo/env"
+          rustup target add aarch64-apple-ios
+          rustc --version
+
+      - name: Build the Rust game as an iOS static library
+        script: |
+          source "$HOME/.cargo/env"
+          export IPHONEOS_DEPLOYMENT_TARGET=17.0
+          cargo build --release --target aarch64-apple-ios --lib
+          ls -lh target/aarch64-apple-ios/release/libgame.a
+
+      - name: Generate the Xcode project
+        script: |
+          brew install xcodegen
+          # Every TestFlight upload needs a higher build number.
+          sed -i '' "s/CURRENT_PROJECT_VERSION: \"1\"/CURRENT_PROJECT_VERSION: \"$BUILD_NUMBER\"/" project.yml
+          xcodegen generate
+
+      - name: Set up code signing
+        script: xcode-project use-profiles
+
+      - name: Build the IPA
+        script: xcode-project build-ipa --project App.xcodeproj --scheme App
+
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - /tmp/xcodebuild_logs/*.log
+
+    publishing:
+      app_store_connect:
+        auth: integration
+        # Upload only. Internal testers get builds without Apple review.
+        submit_to_testflight: false

@@ -1,0 +1,52 @@
+# XcodeGen spec: `xcodegen generate` turns this into App.xcodeproj, so the Xcode
+# project is never created or edited by hand, and never committed.
+#
+# The display name and bundle ID are set by scripts/configure.sh.
+
+name: App
+options:
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+
+targets:
+  App:
+    type: application
+    platform: iOS
+    sources:
+      - path: ios
+    scheme: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.tyron199.starter
+        PRODUCT_NAME: App
+        TARGETED_DEVICE_FAMILY: "1" # iPhone only. "1,2" adds iPad.
+        SUPPORTED_PLATFORMS: iphoneos # the Rust library is built for devices only
+        SUPPORTS_MACCATALYST: NO
+        ARCHS: arm64
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_OBJC_BRIDGING_HEADER: ios/Bridging-Header.h
+        # Link the Rust game, built beforehand by `cargo build --target aarch64-apple-ios`.
+        LIBRARY_SEARCH_PATHS: $(PROJECT_DIR)/target/aarch64-apple-ios/release
+        # System libraries the Rust code needs (from `--print native-static-libs`).
+        OTHER_LDFLAGS: -lgame -framework UIKit -framework Foundation -framework CoreFoundation -framework QuartzCore -framework CoreGraphics -framework Metal -lobjc -liconv -lc -lm
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleDisplayName: "Starter"
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIRequiresFullScreen: true
+        UIStatusBarHidden: true
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        ITSAppUsesNonExemptEncryption: false
+        # Add usage descriptions here when you use protected features, e.g.:
+        # NSCameraUsageDescription: Explain why the app needs the camera.
