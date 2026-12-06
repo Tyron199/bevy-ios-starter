@@ -23,7 +23,7 @@ API = "https://api.codemagic.io"
 DONE = {"finished", "failed", "canceled", "timeout", "skipped", "warning"}
 
 
-def call(method, path, body=None):
+def call(method, path, body=None, retries=0):
     token = os.environ.get("CODEMAGIC_TOKEN")
     if not token:
         sys.exit("CODEMAGIC_TOKEN is not set (ask the user for a Codemagic API token)")
@@ -38,6 +38,10 @@ def call(method, path, body=None):
         with urllib.request.urlopen(req, timeout=30) as resp:
             return json.load(resp)
     except urllib.error.HTTPError as e:
+        if e.code == 404 and retries > 0:
+            # A build that was just started can 404 for a few seconds.
+            time.sleep(5)
+            return call(method, path, body, retries - 1)
         sys.exit(f"{method} {path} -> HTTP {e.code}: {e.read().decode(errors='replace')}")
 
 
@@ -61,7 +65,7 @@ def watch(build_id, max_seconds=3000):
     deadline = time.time() + float(max_seconds)
     last = None
     while True:
-        b = call("GET", f"/builds/{build_id}")["build"]
+        b = call("GET", f"/builds/{build_id}", retries=6)["build"]
         steps = [(a.get("name"), a.get("status")) for a in b.get("buildActions", [])]
         line = f"{b['status']} | " + ", ".join(f"{n}: {s}" for n, s in steps if s)
         if line != last:
